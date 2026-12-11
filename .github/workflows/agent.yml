@@ -1,0 +1,36 @@
+# Written by BotPilot. This repository holds notes only; secrets live in Actions secrets and Supabase, never in files.
+name: BotPilot agent run
+on:
+  workflow_dispatch:
+concurrency:
+  group: botpilot-agent
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Anything waiting?
+        id: check
+        env:
+          BOTPILOT_AGENT_TOKEN: ${{ secrets.BOTPILOT_AGENT_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set +x
+          N=$(curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/bp_pending" -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "{\"p_agent\":\"test\",\"p_token\":\"$BOTPILOT_AGENT_TOKEN\"}")
+          echo "waiting tasks: $N"
+          case "$N" in ''|0|*[!0-9]*) echo "run=no" >> "$GITHUB_OUTPUT" ;; *) echo "run=yes" >> "$GITHUB_OUTPUT" ;; esac
+      - name: Run the agent
+        if: steps.check.outputs.run == 'yes'
+        env:
+          BOTPILOT_AGENT_TOKEN: ${{ secrets.BOTPILOT_AGENT_TOKEN }}
+          BOTPILOT_SEAL_KEY_B64: ${{ secrets.BOTPILOT_SEAL_KEY_B64 }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set +x
+          docker run --rm --memory=6g -e BOTPILOT_MODE=batch -e BOTPILOT_AGENT_ID=test -e BOTPILOT_MAX_MINUTES=25 \
+            -e BOTPILOT_AGENT_TOKEN -e BOTPILOT_SEAL_KEY_B64 -e SUPABASE_URL -e SUPABASE_ANON_KEY ghcr.io/astenvale/botpilot-agent:1.0.0
